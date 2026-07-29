@@ -10,7 +10,7 @@ and tells you where the cycles and joules actually went.
 
 | | |
 |---|---|
-| **GitHub repo** | [`talos`](https://github.com/YOUR_USER/talos) |
+| **GitHub repo** | [`Talos`](https://github.com/HirunaVishwamith/Talos) |
 | **Import path** | `mini_tpu` (stable library API) |
 | **CLI** | `python3 main.py` · prog name `talos` |
 | **UI** | `python3 main.py studio` — Talos Studio in the browser |
