@@ -2,8 +2,8 @@
 """Find the memory wall: sweep DRAM B/cyc and watch util climb then plateau."""
 
 import numpy as np
-from mini_tpu import HostController, TPUConfig, MemoryConfig, Dataflow
-from mini_tpu.export import export_csv
+from talos import HostController, TPUConfig, MemoryConfig, Dataflow
+from talos.export import export_csv
 
 rng = np.random.default_rng(2)
 A = rng.standard_normal((64, 64))

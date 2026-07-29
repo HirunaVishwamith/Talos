@@ -8,12 +8,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mini_tpu import (
+from talos import (
     Dataflow, HostController, MemoryConfig, TPUConfig,
     export_csv, export_json, stats_to_dict, diff_stats, diff_report,
 )
-from mini_tpu.cli import main
-from mini_tpu.studio import run_compare, run_stats_only, run_simulation
+from talos.cli import main
+from talos.studio import run_compare, run_stats_only, run_simulation
 
 
 def _run(**kw):

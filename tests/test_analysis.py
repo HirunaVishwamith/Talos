@@ -16,15 +16,15 @@ import re
 import numpy as np
 import pytest
 
-from mini_tpu import (
+from talos import (
     BF16, FP32, INT8, Dataflow, HostController, MemoryConfig, PEConfig,
     SparsityConfig, TPUConfig,
 )
-from mini_tpu.advisor import diagnose
-from mini_tpu.explore import DesignSpace, ExploreResult, explore, pareto_front
-from mini_tpu.power import NODES, AreaModel, EnergyModel, get_node
-from mini_tpu.silicon import CHIPS, DesignPoint, compare, get_chip, scale_to_match
-from mini_tpu.sparsity import compress_along_k, structured_prune
+from talos.advisor import diagnose
+from talos.explore import DesignSpace, ExploreResult, explore, pareto_front
+from talos.power import NODES, AreaModel, EnergyModel, get_node
+from talos.silicon import CHIPS, DesignPoint, compare, get_chip, scale_to_match
+from talos.sparsity import compress_along_k, structured_prune
 
 
 def rng(seed=0):
@@ -75,7 +75,7 @@ def test_operating_point_sits_under_its_roofline(df):
 
 def test_one_prefetch_window_is_not_spent_twice():
     """Two fetches before the same tile share one overlap window."""
-    from mini_tpu.memory import MemoryConfig as MC, MemoryModel
+    from talos.memory import MemoryConfig as MC, MemoryModel
     mm = MemoryModel(MC(dram_bw_bytes_per_cycle=1.0, scratchpad_bytes=10**9,
                         double_buffer=True, enabled=True))
     mm.grant_overlap(10)
@@ -360,7 +360,7 @@ def test_advisor_suggests_a_better_dataflow_for_a_skewed_shape():
 
 
 def test_advise_report_renders():
-    from mini_tpu.advisor import advise_report
+    from talos.advisor import advise_report
     _, _, st, _ = run(**MEM)
     text = advise_report(st)
     assert "BOTTLENECK ANALYSIS" in text and "WATERFALL" in text
@@ -418,7 +418,7 @@ def test_pareto_front_members_are_not_dominated():
 
 
 def test_explore_report_renders():
-    from mini_tpu.explore import explore_report
+    from talos.explore import explore_report
     A = rng().standard_normal((16, 16))
     space = DesignSpace(array_shapes=((4, 4), (8, 8)), dataflows=("os",),
                         formats=("int8",))
@@ -445,7 +445,7 @@ def test_more_pes_never_needs_more_cycles():
 def test_all_plots_render(tmp_path):
     import matplotlib
     matplotlib.use("Agg", force=True)
-    from mini_tpu.plots import save_all
+    from talos.plots import save_all
 
     host, _, st, _ = run(record=True, **MEM)
     written = save_all(st, host.frames, str(tmp_path))
@@ -459,7 +459,7 @@ def test_all_plots_render(tmp_path):
 def test_comparison_plots_render(tmp_path):
     import matplotlib
     matplotlib.use("Agg", force=True)
-    from mini_tpu.plots import plot_dataflow_comparison, plot_pareto, plot_roofline
+    from talos.plots import plot_dataflow_comparison, plot_pareto, plot_roofline
 
     runs = [run(dataflow=df, **MEM)[2] for df in Dataflow]
     plot_roofline(runs, str(tmp_path / "r.png"))
@@ -475,14 +475,14 @@ def test_comparison_plots_render(tmp_path):
 
 
 def test_roofline_requires_a_memory_model():
-    from mini_tpu.plots import plot_roofline
+    from talos.plots import plot_roofline
     _, _, st, _ = run()          # perfect memory
     with pytest.raises(ValueError):
         plot_roofline([st])
 
 
 def test_html_export_is_self_contained(tmp_path):
-    from mini_tpu.webexport import export_html
+    from talos.webexport import export_html
     host, _, st, _ = run(record=True, **MEM)
     path = export_html(host.frames, st, str(tmp_path / "run.html"))
     doc = open(path, encoding="utf-8").read()
@@ -499,7 +499,7 @@ def test_html_export_is_self_contained(tmp_path):
 
 
 def test_html_export_respects_stride(tmp_path):
-    from mini_tpu.webexport import export_html
+    from talos.webexport import export_html
     host, _, st, _ = run(record=True, **MEM)
     path = export_html(host.frames, st, str(tmp_path / "s.html"), stride=4)
     doc = open(path, encoding="utf-8").read()
@@ -508,7 +508,7 @@ def test_html_export_respects_stride(tmp_path):
 
 
 def test_html_export_needs_frames(tmp_path):
-    from mini_tpu.webexport import export_html
+    from talos.webexport import export_html
     _, _, st, _ = run()
     with pytest.raises(ValueError):
         export_html([], st, str(tmp_path / "x.html"))
@@ -517,7 +517,7 @@ def test_html_export_needs_frames(tmp_path):
 def test_cockpit_builds_with_every_panel(tmp_path):
     import matplotlib
     matplotlib.use("Agg", force=True)
-    from mini_tpu.viz import Dashboard
+    from talos.viz import Dashboard
 
     host, _, st, _ = run(record=True, dataflow=Dataflow.WEIGHT_STATIONARY, **MEM)
     dash = Dashboard(host.frames, st, trail=0.7)
@@ -529,7 +529,7 @@ def test_cockpit_builds_with_every_panel(tmp_path):
 
 
 def test_trail_decays_monotonically_after_activity():
-    from mini_tpu.viz import Dashboard
+    from talos.viz import Dashboard
     host, _, st, _ = run(record=True)
     dash = Dashboard(host.frames, st, trail=0.5)
     # find a PE that was active then went idle, and check the wake fades
@@ -565,13 +565,13 @@ def test_trail_decays_monotonically_after_activity():
     ["roofline", "-M", "16", "-K", "16", "-N", "16", "--sweep", "4", "64"],
 ])
 def test_cli_smoke(argv, capsys):
-    from mini_tpu.cli import main
+    from talos.cli import main
     assert main(argv) == 0
     assert capsys.readouterr().out
 
 
 def test_cli_writes_html_and_plots(tmp_path, capsys):
-    from mini_tpu.cli import main
+    from talos.cli import main
     assert main(["run", "-M", "16", "-K", "16", "-N", "16", "--bw", "8",
                  "--html", str(tmp_path / "o.html"),
                  "--plots", str(tmp_path)]) == 0
@@ -580,6 +580,6 @@ def test_cli_writes_html_and_plots(tmp_path, capsys):
 
 
 def test_cli_rejects_a_malformed_sparsity_flag():
-    from mini_tpu.cli import main
+    from talos.cli import main
     with pytest.raises(SystemExit):
         main(["run", "--sparsity", "banana"])

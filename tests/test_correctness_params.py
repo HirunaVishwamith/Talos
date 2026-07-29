@@ -12,10 +12,10 @@ import base64
 import numpy as np
 import pytest
 
-from mini_tpu import Dataflow, HostController, MemoryConfig, TPUConfig, get_format
-from mini_tpu.pe import PEConfig
-from mini_tpu.studio import estimate_cycles, normalize_config, run_simulation
-from mini_tpu.webexport import build_payload
+from talos import Dataflow, HostController, MemoryConfig, TPUConfig, get_format
+from talos.pe import PEConfig
+from talos.studio import estimate_cycles, normalize_config, run_simulation
+from talos.webexport import build_payload
 
 
 def _run(rows, cols, M, K, N, dataflow="os", fmt="fp32", bw=0.0, **kw):

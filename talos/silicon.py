@@ -192,7 +192,7 @@ def compare(design: DesignPoint, *, normalize_to: Optional[str] = None,
     for r in rows:
         out.append("  " + "  ".join(c.ljust(w) for c, w in zip(r, widths)))
     out.append("")
-    out.append("  * some figures estimated -- see mini_tpu/silicon.py for sources")
+    out.append("  * some figures estimated -- see talos/silicon.py for sources")
     out.append(f"  norm@{ref_node.name}: TOPS/W with the process advantage divided out,")
     out.append("            so what is left is (mostly) architecture")
     out.append("")

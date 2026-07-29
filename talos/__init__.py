@@ -2,11 +2,11 @@
 
 Product name: **Talos** — a bronze mind for silicon.
 (In myth, the bronze automaton who guarded Crete.)
-Package import path remains ``mini_tpu`` for stability.
+Import path: ``talos``.
 
 Quick start::
 
-    from mini_tpu import HostController, TPUConfig, Dataflow
+    from talos import HostController, TPUConfig, Dataflow
     import numpy as np
 
     host = HostController(TPUConfig(rows=8, cols=8,

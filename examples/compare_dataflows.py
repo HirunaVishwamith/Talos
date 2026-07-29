@@ -2,8 +2,8 @@
 """Head-to-head OS / WS / IS on one problem — who wins, and why."""
 
 import numpy as np
-from mini_tpu import HostController, TPUConfig, Dataflow, MemoryConfig
-from mini_tpu.export import export_csv, diff_report
+from talos import HostController, TPUConfig, Dataflow, MemoryConfig
+from talos.export import export_csv, diff_report
 
 rng = np.random.default_rng(1)
 A = rng.standard_normal((64, 64))

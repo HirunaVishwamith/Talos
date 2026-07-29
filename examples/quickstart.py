@@ -2,9 +2,9 @@
 """Minimal library use of Talos — run a GEMM and print the report."""
 
 import numpy as np
-from mini_tpu import HostController, TPUConfig, Dataflow, MemoryConfig
-from mini_tpu.advisor import advise_report
-from mini_tpu.export import export_json
+from talos import HostController, TPUConfig, Dataflow, MemoryConfig
+from talos.advisor import advise_report
+from talos.export import export_json
 
 rng = np.random.default_rng(0)
 A = rng.standard_normal((64, 64))

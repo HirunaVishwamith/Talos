@@ -2,10 +2,10 @@
 
 Everything here takes finished ``RunStats`` (or recorded frames) and produces
 one matplotlib figure.  They are deliberately separate from the live dashboard
-in :mod:`mini_tpu.viz`: animations are for understanding *mechanism*, these are
+in :mod:`talos.viz`: animations are for understanding *mechanism*, these are
 for understanding *results*.
 
-    from mini_tpu.plots import plot_roofline, plot_waterfall, save_all
+    from talos.plots import plot_roofline, plot_waterfall, save_all
     save_all(stats, frames, "docs/")
 """
 

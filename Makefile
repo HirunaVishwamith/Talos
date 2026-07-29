@@ -93,13 +93,13 @@ test-fast:
 	$(PYTEST) tests/ -q -k "not plot and not html and not cockpit and not render"
 
 test-core:
-	$(PYTEST) tests/test_mini_tpu.py -q
+	$(PYTEST) tests/test_talos.py -q
 
 test-analysis:
 	$(PYTEST) tests/test_analysis.py -q
 
 check:
-	$(PYTHON) -m compileall -q mini_tpu main.py tests && echo "all modules compile"
+	$(PYTHON) -m compileall -q talos main.py tests && echo "all modules compile"
 
 # ---------------------------------------------------------------- explore
 
@@ -139,7 +139,7 @@ bench:
 	@printf "  %-9s %10s %8s %9s %10s %10s\n" --------- ---------- -------- --------- ---------- ----------
 	@for s in 4 8 16 32; do \
 		$(PYTHON) -c "import sys; sys.argv=['x']; \
-from mini_tpu import HostController, TPUConfig, MemoryConfig, Dataflow, get_format; \
+from talos import HostController, TPUConfig, MemoryConfig, Dataflow, get_format; \
 import numpy as np; r=np.random.default_rng(0); \
 h=HostController(TPUConfig(rows=$$s, cols=$$s, fmt=get_format('$(FMT)'), node='$(NODE)', \
   dataflow=Dataflow('$(DF)'), memory=MemoryConfig(dram_bw_bytes_per_cycle=$(BW), \

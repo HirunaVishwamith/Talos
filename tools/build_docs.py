@@ -13,17 +13,17 @@ import numpy as np                       # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from mini_tpu import (                   # noqa: E402
+from talos import (                   # noqa: E402
     Dataflow, HostController, MemoryConfig, SparsityConfig, TPUConfig,
     get_format,
 )
-from mini_tpu.explore import DesignSpace, explore   # noqa: E402
-from mini_tpu.plots import (              # noqa: E402
+from talos.explore import DesignSpace, explore   # noqa: E402
+from talos.plots import (              # noqa: E402
     plot_dataflow_comparison, plot_energy, plot_pareto, plot_pe_waveform,
     plot_roofline, plot_spacetime, plot_timeline, plot_waterfall,
 )
-from mini_tpu.viz import Dashboard        # noqa: E402
-from mini_tpu.webexport import export_html  # noqa: E402
+from talos.viz import Dashboard        # noqa: E402
+from talos.webexport import export_html  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "docs"
 os.makedirs(OUT, exist_ok=True)

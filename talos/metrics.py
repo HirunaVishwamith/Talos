@@ -417,7 +417,7 @@ class RunStats:
         if show_energy and self.energy is not None:
             e = self.energy
             add("")
-            add(f"  ENERGY   ({self.node}, model in mini_tpu/power.py)")
+            add(f"  ENERGY   ({self.node}, model in talos/power.py)")
             tot = max(e.total, 1e-12)
             for name, val in e.components().items():
                 pct = 100 * val / tot

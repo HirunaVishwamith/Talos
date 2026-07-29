@@ -3,7 +3,7 @@
 
 import sys
 
-from mini_tpu.cli import main
+from talos.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())

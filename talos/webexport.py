@@ -4,7 +4,7 @@ One file, no Python, no install, opens in any browser. Frame data is quantized
 to bytes and base64'd; the player (canvas renderer, scrubber, speed control,
 keyboard shortcuts, PE inspector, animated metrics) is pure inline CSS/JS.
 
-    from mini_tpu.webexport import export_html
+    from talos.webexport import export_html
     export_html(host.frames, stats, "run.html")
 """
 

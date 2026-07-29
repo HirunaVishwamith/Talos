@@ -2,7 +2,7 @@
 
 The array knows about *space and time* -- who is wired to whom, and what one
 clock edge means -- and nothing about matrix multiplication.  All the
-"which element goes where, when" scheduling lives in :mod:`mini_tpu.dataflow`.
+"which element goes where, when" scheduling lives in :mod:`talos.dataflow`.
 
 Timing model
 ------------

@@ -31,14 +31,14 @@ dependencies = [
 dev = ["pytest>=7.0"]
 
 [project.scripts]
-talos = "mini_tpu.cli:main"
+talos = "talos.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/HirunaVishwamith/Talos"
 Repository = "https://github.com/HirunaVishwamith/Talos"
 
 [tool.setuptools.packages.find]
-include = ["mini_tpu*"]
+include = ["talos*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

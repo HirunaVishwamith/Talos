@@ -11,7 +11,7 @@ and tells you where the cycles and joules actually went.
 | | |
 |---|---|
 | **GitHub repo** | [`Talos`](https://github.com/HirunaVishwamith/Talos) |
-| **Import path** | `mini_tpu` (stable library API) |
+| **Import path** | `talos` (stable library API) |
 | **CLI** | `python3 main.py` · prog name `talos` |
 | **UI** | `python3 main.py studio` — Talos Studio in the browser |
 
@@ -61,8 +61,8 @@ As a library:
 
 ```python
 import numpy as np
-from mini_tpu import HostController, TPUConfig, Dataflow, MemoryConfig
-from mini_tpu.advisor import advise_report
+from talos import HostController, TPUConfig, Dataflow, MemoryConfig
+from talos.advisor import advise_report
 
 host = HostController(TPUConfig(
     rows=16, cols=16, dataflow=Dataflow.WEIGHT_STATIONARY, node="7nm",
@@ -174,7 +174,7 @@ that gap; none of them put it on the slide.
 
 ### Process node scaling
 
-All factors relative to 45nm (`mini_tpu/power.py`):
+All factors relative to 45nm (`talos/power.py`):
 
 | node | logic energy | SRAM energy | **DRAM energy** | area | leakage W/mm² |
 |------|------|------|------|------|------|
@@ -294,7 +294,7 @@ Three lessons in one table:
 The implementation is *block*-structured (the 2-of-4 choice is shared across a
 tile's columns) rather than Ampere's per-lane 2:4, because a systolic row is a
 shared bus — per-column selection would need all 4 candidates on the wire plus a
-mux in every PE. `mini_tpu/sparsity.py` explains the trade and leaves the finer
+mux in every PE. `talos/sparsity.py` explains the trade and leaves the finer
 version as an exercise.
 
 ---
@@ -338,7 +338,7 @@ over the phase timeline.
 grid recolours during the load so you can watch the weights march down instead
 of seeing dead air.*
 
-**Space-time** (`mini_tpu.plots.plot_spacetime`) — PE index against cycle. If you
+**Space-time** (`talos.plots.plot_spacetime`) — PE index against cycle. If you
 only ever look at one figure to understand what a systolic array *is*, look at
 this one. Each diagonal stripe is one operand sweeping across the mesh; the slope
 is the propagation delay, the width is the tile depth, the gaps are fill and
@@ -479,7 +479,7 @@ Worth knowing before you quote a number at someone:
 ## Module map
 
 ```
-mini_tpu/
+talos/
   datatypes.py   numeric formats and MAC semantics
   pe.py          one processing element -- mutate this first
   array.py       the R x C mesh, wiring, two-phase clock, frame capture
@@ -579,7 +579,7 @@ estimates:
 - NVIDIA A100 and H100 architecture whitepapers — dense tensor-core throughput,
   TDP, die area, HBM bandwidth.
 
-See `mini_tpu/power.py` and `mini_tpu/silicon.py` for exactly which number came
+See `talos/power.py` and `talos/silicon.py` for exactly which number came
 from where, and `silicon.py`'s header for why cross-chip TOPS/W comparisons need
 every one of those qualifiers.
 

@@ -15,15 +15,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from mini_tpu import (
+from talos import (
     BF16, FP32, INT8, Dataflow, HostController, MemoryConfig, PEConfig,
     SystolicArray, TPUConfig,
 )
-from mini_tpu.dataflow import run_is_tile, run_os_tile, run_ws_tile
-from mini_tpu.datatypes import bf16_round
-from mini_tpu.memory import Scratchpad
-from mini_tpu.metrics import aggregate
-from mini_tpu.workloads import attention_head, conv2d, gemm, mlp
+from talos.dataflow import run_is_tile, run_os_tile, run_ws_tile
+from talos.datatypes import bf16_round
+from talos.memory import Scratchpad
+from talos.metrics import aggregate
+from talos.workloads import attention_head, conv2d, gemm, mlp
 
 ALL_DATAFLOWS = list(Dataflow)
 
@@ -414,7 +414,7 @@ def test_frame_cap_is_reported():
 def test_dashboard_builds_headlessly(tmp_path):
     import matplotlib
     matplotlib.use("Agg", force=True)
-    from mini_tpu.viz import Dashboard
+    from talos.viz import Dashboard
 
     A = rng().standard_normal((8, 8))
     host = HostController(TPUConfig(rows=8, cols=8, record=True))
@@ -425,7 +425,7 @@ def test_dashboard_builds_headlessly(tmp_path):
 
 
 def test_dashboard_needs_frames():
-    from mini_tpu.viz import Dashboard
+    from talos.viz import Dashboard
     A = rng().standard_normal((4, 4))
     host = HostController(TPUConfig(rows=4, cols=4))
     _, st = host.matmul(A, A)
@@ -445,6 +445,6 @@ def test_dashboard_needs_frames():
     ["workload", "mlp", "--batch", "4", "--dims", "8", "8"],
 ])
 def test_cli_smoke(argv, capsys):
-    from mini_tpu.cli import main
+    from talos.cli import main
     assert main(argv) == 0
     assert capsys.readouterr().out

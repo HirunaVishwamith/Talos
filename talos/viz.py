@@ -14,7 +14,7 @@ Both consume the ``Frame`` objects the array recorded, so the picture is the
 simulated state at that cycle.  Nothing is re-derived, smoothed or faked.
 
 For static analysis figures (roofline, waterfall, space-time, waveforms) see
-:mod:`mini_tpu.plots` -- animations explain *mechanism*, those explain results.
+:mod:`talos.plots` -- animations explain *mechanism*, those explain results.
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ class Dashboard:
     Parameters
     ----------
     frames, stats:
-        Captured by :class:`~mini_tpu.host.HostController` with
+        Captured by :class:`~talos.host.HostController` with
         ``TPUConfig(record=True)``.
     stride:
         Show every Nth cycle.  Long runs are unwatchable otherwise.
