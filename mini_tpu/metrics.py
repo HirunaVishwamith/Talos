@@ -354,7 +354,7 @@ class RunStats:
         add = lines.append
         add("=" * 70)
         what = self.label or f"GEMM  ({m}x{k}) @ ({k}x{n})"
-        add(f"  Mini-TPU  {self.rows}x{self.cols} PEs   dataflow={self.dataflow}"
+        add(f"  Talos  {self.rows}x{self.cols} PEs   dataflow={self.dataflow}"
             f"   format={self.fmt}"
             + (f"   {self.node}" if self.node else ""))
         if self.structured_sparsity:

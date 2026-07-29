@@ -602,6 +602,7 @@ footer a:hover{color:var(--accent)}
       </div>
     </div>
     <div class="top-actions">
+      <button class="btn btn-ghost" id="btnTeach" title="Teach mode">Teach</button>
       <button class="btn btn-ghost btn-icon" id="btnTheme" title="Toggle theme" aria-label="Toggle theme">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
@@ -611,6 +612,7 @@ footer a:hover{color:var(--accent)}
       </button>
     </div>
   </header>
+  <div id="teachBanner" style="display:none;padding:10px 22px;background:var(--accent-soft);border-bottom:1px solid var(--rule);font-size:12.5px;color:var(--ink);line-height:1.45"></div>
 
   <section class="hero" id="hero"></section>
 
@@ -673,6 +675,7 @@ footer a:hover{color:var(--accent)}
         <button class="tab" data-tab="efficiency" role="tab">Efficiency</button>
         <button class="tab" data-tab="energy" role="tab">Energy</button>
         <button class="tab" data-tab="insights" role="tab">Insights</button>
+        <button class="tab" data-tab="pe" role="tab">PE</button>
       </div>
       <div class="tab-panel on" id="tab-overview">
         <div class="gauge-row">
@@ -700,6 +703,12 @@ footer a:hover{color:var(--accent)}
       </div>
       <div class="tab-panel" id="tab-insights">
         <div id="insights"></div>
+      </div>
+      <div class="tab-panel" id="tab-pe">
+        <h2 style="font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:650;margin-bottom:8px">PE inspector</h2>
+        <p id="pePick" style="font-size:12px;color:var(--muted);margin-bottom:10px">Click a cell in the mesh to pin a PE and view its waveform.</p>
+        <canvas id="peWave" style="width:100%;height:140px;display:block;background:var(--screen);border:1px solid var(--rule);border-radius:8px"></canvas>
+        <table class="metrics" id="peMeta" style="margin-top:12px"></table>
       </div>
     </aside>
   </div>
@@ -797,7 +806,7 @@ function fmtPE(v){
 
 let trail = new Float32Array(RC);
 let idx = 0, playing = true, speed = 1, lastDrawn = -1;
-let hoverPE = null;
+let hoverPE = null, pinnedPE = null, teach = false;
 
 function draw(i){
   const base = i * RC;
@@ -921,8 +930,62 @@ function draw(i){
   if (ph === 'compute')
     cap = M.dataflow === 'os' ? CAPTIONS.compute_os : CAPTIONS.compute_stream;
   document.getElementById('caption').textContent = cap;
+  if (teach){
+    const tb = document.getElementById('teachBanner');
+    const tips = {
+      load: 'TEACH · Weight load: stationary operands march down from the north. No MACs yet — this is pure tax so later cycles can reuse for free.',
+      compute: 'TEACH · Compute: west×north meet inside each PE after skew delay t+i+j. Green outline = MAC this cycle. Bubbles (idle cells) are honest idle time.',
+      drain: 'TEACH · Drain: results shift out the south edge (R cycles). Explicit drain is the price of reading without dual-ported accumulators.',
+    };
+    tb.textContent = tips[ph] || tips.compute;
+  }
   drawUtil(i);
+  if (pinnedPE) drawPEWave(pinnedPE.r, pinnedPE.c, i);
   updateIcons();
+}
+
+function drawPEWave(r, c, cur){
+  const cv = document.getElementById('peWave');
+  if (!cv) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const Wcss = Math.max(cv.clientWidth, 200), Hcss = 140;
+  cv.width = Math.round(Wcss * dpr); cv.height = Math.round(Hcss * dpr);
+  cv.style.height = Hcss + 'px';
+  const cx = cv.getContext('2d');
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.fillStyle = css('--screen'); cx.fillRect(0, 0, Wcss, Hcss);
+  const p = r * C + c;
+  const act = new Float32Array(N), ain = new Float32Array(N);
+  for (let i = 0; i < N; i++){
+    act[i] = active[i * RC + p];
+    ain[i] = aIn[i * RC + p];
+  }
+  const drawLine = (arr, colour, y0, y1) => {
+    cx.beginPath();
+    for (let x = 0; x < Wcss; x++){
+      const i = Math.floor(x / Math.max(Wcss - 1, 1) * (N - 1));
+      const y = y1 - arr[i] * (y1 - y0);
+      x ? cx.lineTo(x, y) : cx.moveTo(x, y);
+    }
+    cx.strokeStyle = colour; cx.lineWidth = 1.5; cx.stroke();
+  };
+  drawLine(act, css('--compute'), 10, Hcss * 0.45);
+  drawLine(ain, css('--west'), Hcss * 0.55, Hcss - 10);
+  const px = cur / Math.max(N - 1, 1) * Wcss;
+  cx.strokeStyle = css('--accent'); cx.beginPath();
+  cx.moveTo(px, 0); cx.lineTo(px, Hcss); cx.stroke();
+  cx.fillStyle = css('--muted'); cx.font = '10px ui-monospace,monospace';
+  cx.fillText('MAC enable', 8, 12);
+  cx.fillText('A valid (west)', 8, Hcss * 0.55 + 10);
+  document.getElementById('pePick').innerHTML =
+    `Pinned <b style="color:var(--accent)">PE(${r},${c})</b> · green = MAC, blue = west operand present`;
+  const macs = act.reduce((s, v) => s + v, 0);
+  document.getElementById('peMeta').innerHTML = [
+    ['PE', `(${r}, ${c})`],
+    ['MAC cycles (recorded)', macs],
+    ['Current phase', D.phases[cur]],
+    ['Current cycle', nf(D.cycles[cur])],
+  ].map(([k,v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
 
 /* ---- PE tooltip ---- */
@@ -942,7 +1005,8 @@ grid.addEventListener('mousemove', e => {
   const val = D.values ? fmtPE(D.values[idx][p]) : (heat[base + p] / 255).toFixed(2);
   const act = active[base + p] ? 'MAC' : 'idle';
   tip.innerHTML = `<b>PE(${r},${c})</b><br>value ${val}<br>state <b>${act}</b>` +
-    (aIn[base+p] ? '<br>← A in' : '') + (bIn[base+p] ? '<br>↓ B in' : '');
+    (aIn[base+p] ? '<br>← A in' : '') + (bIn[base+p] ? '<br>↓ B in' : '') +
+    '<br><span style="color:var(--dim)">click to pin</span>';
   tip.style.left = (e.clientX - rect.left + 14) + 'px';
   tip.style.top = (e.clientY - rect.top + 14) + 'px';
   tip.classList.add('show');
@@ -950,6 +1014,20 @@ grid.addEventListener('mousemove', e => {
 });
 grid.addEventListener('mouseleave', () => {
   hoverPE = null; tip.classList.remove('show'); draw(idx);
+});
+grid.addEventListener('click', e => {
+  const rect = grid.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (cssW / Math.max(rect.width, 1)) - PAD;
+  const my = (e.clientY - rect.top) * (cssH / Math.max(rect.height, 1)) - PAD;
+  const c = Math.floor(mx / CELL), r = Math.floor(my / CELL);
+  if (r < 0 || c < 0 || r >= R || c >= C) return;
+  pinnedPE = {r, c};
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('on'));
+  const tab = document.querySelector('.tab[data-tab="pe"]');
+  if (tab) tab.classList.add('on');
+  document.getElementById('tab-pe').classList.add('on');
+  drawPEWave(r, c, idx);
 });
 
 /* ---- phase strip ---- */
@@ -1209,6 +1287,12 @@ function setTheme(t){
 document.getElementById('btnTheme').addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme');
   setTheme(cur === 'dark' ? 'light' : 'dark');
+});
+document.getElementById('btnTeach').addEventListener('click', () => {
+  teach = !teach;
+  document.getElementById('teachBanner').style.display = teach ? 'block' : 'none';
+  document.getElementById('btnTeach').classList.toggle('btn-primary', teach);
+  draw(idx);
 });
 
 /* help modal */

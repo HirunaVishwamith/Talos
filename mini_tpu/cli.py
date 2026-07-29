@@ -1,8 +1,10 @@
 """Command line front end for Talos.
 
     python3 main.py studio                      # interactive web UI
+    python3 main.py lesson list                 # guided micro-experiments
     python3 main.py demo                        # live matplotlib cockpit
-    python3 main.py run -M 64 -K 64 -N 64 --advise
+    python3 main.py run -M 64 -K 64 -N 64 --advise --json out/run.json
+    python3 main.py diff --a os --b ws -M 64 -K 64 -N 64 --bw 16
     python3 main.py compare -M 64 -K 64 -N 64 --bw 16
     python3 main.py roofline --rows 16 --cols 16
     python3 main.py explore -M 64 -K 64 -N 64   # Pareto search
@@ -75,6 +77,16 @@ def emit_outputs(args, host, stats: RunStats) -> None:
     """Everything the user asked to be written or shown, after a run."""
     if getattr(args, "advise", False):
         print(advise_report(stats, config=host.config))
+
+    if getattr(args, "json", None):
+        from .export import export_json
+        path = export_json(stats, args.json)
+        print(f"  wrote {path}")
+
+    if getattr(args, "csv", None):
+        from .export import export_csv
+        path = export_csv([stats], args.csv)
+        print(f"  wrote {path}")
 
     if getattr(args, "plots", None):
         from .plots import save_all
@@ -156,6 +168,91 @@ def cmd_studio(args) -> int:
     from .studio import serve
     serve(host=args.host, port=args.port, open_browser=not args.no_open)
     return 0
+
+
+def cmd_diff(args) -> int:
+    """Run the same GEMM twice with one knob flipped; print the delta."""
+    from .export import diff_report, export_json
+
+    A, B = _problem(args)
+    # Baseline
+    args.dataflow = args.a
+    cfg_a = build_config(args)
+    cfg_a.record = False
+    _, st_a = HostController(cfg_a).matmul(A, B)
+
+    # Variant — apply the flipped fields
+    args.dataflow = args.b
+    if args.b_fmt:
+        args.fmt = args.b_fmt
+    if args.b_bw is not None:
+        args.bw = args.b_bw
+    if args.b_rows is not None:
+        args.rows = args.b_rows
+    if args.b_cols is not None:
+        args.cols = args.b_cols
+    cfg_b = build_config(args)
+    cfg_b.record = False
+    _, st_b = HostController(cfg_b).matmul(A, B)
+
+    name_a = f"{st_a.rows}x{st_a.cols} {st_a.dataflow} {st_a.fmt}"
+    name_b = f"{st_b.rows}x{st_b.cols} {st_b.dataflow} {st_b.fmt}"
+    print(diff_report(st_a, st_b, name_a=name_a, name_b=name_b))
+    if args.json:
+        base, ext = (args.json, ".json") if not args.json.endswith(".json") \
+            else (args.json[:-5], ".json")
+        export_json(st_a, f"{base}_a{ext}")
+        export_json(st_b, f"{base}_b{ext}")
+        print(f"  wrote {base}_a{ext}  {base}_b{ext}")
+    return 0
+
+
+def cmd_lesson(args) -> int:
+    """Short guided experiments that teach one idea each."""
+    lessons = {
+        "skew": {
+            "blurb": "Watch skew make A[i,k] meet B[k,j] inside PE(i,j).",
+            "cmd": ["run", "--rows", "4", "--cols", "4", "-M", "4", "-K", "4",
+                    "-N", "4", "--bw", "0", "--html", "out/lesson_skew.html",
+                    "--advise"],
+        },
+        "memory-wall": {
+            "blurb": "Same mesh, starved vs fed — stalls dominate.",
+            "cmd": ["diff", "-M", "64", "-K", "64", "-N", "64",
+                    "--rows", "8", "--cols", "8", "--a", "os", "--b", "os",
+                    "--bw", "64", "--b-bw", "2"],
+        },
+        "dataflow": {
+            "blurb": "OS vs WS vs IS on the same GEMM under memory pressure.",
+            "cmd": ["compare", "-M", "64", "-K", "64", "-N", "64",
+                    "--rows", "16", "--cols", "16", "--bw", "16"],
+        },
+        "precision": {
+            "blurb": "fp32 vs int8: energy falls, error rises.",
+            "cmd": ["diff", "-M", "32", "-K", "32", "-N", "32",
+                    "--rows", "8", "--cols", "8", "--a", "os", "--b", "os",
+                    "--fmt", "fp32", "--b-fmt", "int8", "--bw", "16"],
+        },
+        "aspect": {
+            "blurb": "Same 64 PEs, square vs skinny — padding vs pipeline.",
+            "cmd": ["diff", "-M", "128", "-K", "8", "-N", "128",
+                    "--a", "os", "--b", "os",
+                    "--rows", "8", "--cols", "8",
+                    "--b-rows", "2", "--b-cols", "32", "--bw", "16"],
+        },
+    }
+    if args.name == "list":
+        print("\n  Talos lessons\n")
+        for k, v in lessons.items():
+            print(f"    {k:<14} {v['blurb']}")
+        print("\n  run one with:  python3 main.py lesson <name>\n")
+        return 0
+    if args.name not in lessons:
+        print(f"unknown lesson {args.name!r}; try: lesson list", file=sys.stderr)
+        return 2
+    lesson = lessons[args.name]
+    print(f"\n  Lesson · {args.name}\n  {lesson['blurb']}\n")
+    return main(lesson["cmd"])
 
 
 def cmd_compare(args) -> int:
@@ -454,6 +551,10 @@ def build_parser() -> argparse.ArgumentParser:
         g = sp.add_argument_group("output")
         g.add_argument("--advise", action="store_true",
                        help="diagnose the bottleneck and say what to change")
+        g.add_argument("--json", metavar="PATH",
+                       help="write machine-readable run stats as JSON")
+        g.add_argument("--csv", metavar="PATH",
+                       help="append/write a one-row CSV of headline metrics")
         g.add_argument("--plots", metavar="DIR",
                        help="write analysis figures to this directory")
         g.add_argument("--html", metavar="PATH",
@@ -534,6 +635,25 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-open", action="store_true",
                     help="do not open a browser automatically")
     sp.set_defaults(func=cmd_studio)
+
+    sp = sub.add_parser("diff", help="A-vs-B comparison when one knob changes")
+    common(sp)
+    sp.add_argument("--a", default="os", choices=[d.value for d in Dataflow],
+                    help="baseline dataflow")
+    sp.add_argument("--b", default="ws", choices=[d.value for d in Dataflow],
+                    help="variant dataflow")
+    sp.add_argument("--b-fmt", default=None, choices=["fp32", "bf16", "int8"],
+                    help="override format on the B side only")
+    sp.add_argument("--b-bw", type=float, default=None,
+                    help="override DRAM B/cyc on the B side only")
+    sp.add_argument("--b-rows", type=int, default=None)
+    sp.add_argument("--b-cols", type=int, default=None)
+    sp.set_defaults(func=cmd_diff)
+
+    sp = sub.add_parser("lesson", help="guided micro-experiments")
+    sp.add_argument("name", nargs="?", default="list",
+                    help="lesson name, or 'list'")
+    sp.set_defaults(func=cmd_lesson)
 
     return p
 

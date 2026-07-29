@@ -229,6 +229,72 @@ def run_simulation(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
+def run_stats_only(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Fast path: full matmul without frame recording (for compare tables)."""
+    from .export import stats_to_dict
+
+    c = normalize_config(cfg if isinstance(cfg, dict) else {})
+    mem = MemoryConfig(
+        dram_bw_bytes_per_cycle=c["bw"],
+        scratchpad_bytes=c["sram"],
+        double_buffer=not c["noPrefetch"],
+        enabled=c["bw"] > 0,
+    )
+    tpu = TPUConfig(
+        rows=c["rows"], cols=c["cols"],
+        dataflow=Dataflow(c["dataflow"]),
+        fmt=get_format(c["fmt"]),
+        pe=PEConfig(zero_skip=c["zeroSkip"]),
+        memory=mem,
+        clock_hz=c["clock"] * 1e6,
+        node=c["node"],
+        sparsity=c["_sparsity"],
+        record=False,
+    )
+    rng = np.random.default_rng(c["seed"])
+    A = rng.standard_normal((c["M"], c["K"]))
+    B = rng.standard_normal((c["K"], c["N"]))
+    _, stats = HostController(tpu).matmul(A, B)
+    d = stats_to_dict(stats)
+    d["config"] = {k: v for k, v in c.items() if not k.startswith("_")}
+    return d
+
+
+def run_compare(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Run OS/WS/IS on the same problem; return table + best player payload."""
+    base = normalize_config(cfg if isinstance(cfg, dict) else {})
+    rows = []
+    best = None
+    best_cycles = None
+    for df in ("os", "ws", "is"):
+        c = dict(base)
+        c["dataflow"] = df
+        # drop private keys before run_stats_only re-normalizes
+        c.pop("_sparsity", None)
+        st = run_stats_only(c)
+        rows.append(st)
+        cyc = st["cycles"]["total"]
+        if best_cycles is None or cyc < best_cycles:
+            best_cycles = cyc
+            best = df
+    # Full visual for the fastest dataflow.
+    vis_cfg = dict(base)
+    vis_cfg["dataflow"] = best
+    vis_cfg.pop("_sparsity", None)
+    payload = run_simulation(vis_cfg)
+    title = (
+        f"Talos · {payload['rows']}×{payload['cols']} "
+        f"{best.upper()} (fastest of three)"
+    )
+    return {
+        "rows": rows,
+        "fastest": best,
+        "html": render_player(payload, title),
+        "meta": payload["meta"],
+        "frames": len(payload["cycles"]),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Studio shell HTML (configurator + embedded player host)
 # ---------------------------------------------------------------------------
@@ -555,11 +621,26 @@ body::before{
       </div>
     </div>
 
+    <div class="section">
+      <h2>Session</h2>
+      <div class="presets" style="margin-bottom:10px">
+        <button type="button" id="btnSave">Save config</button>
+        <button type="button" id="btnLoad">Load config</button>
+        <button type="button" id="btnExport">Export JSON</button>
+      </div>
+      <div id="history" style="font:11px var(--mono);color:var(--muted);max-height:120px;overflow:auto"></div>
+      <div id="compareBox" style="display:none;margin-top:10px;font:11px var(--mono)"></div>
+    </div>
+
     <div class="err" id="err"></div>
     <button class="btn btn-primary" id="runBtn">
       <span class="spin"></span>
       <span class="run-label">Run simulation</span>
     </button>
+    <button class="btn" id="compareBtn" style="width:100%;margin-top:8px">
+      Compare OS · WS · IS
+    </button>
+    <input type="file" id="fileLoad" accept="application/json,.json" hidden>
   </aside>
 
   <main class="main">
@@ -576,6 +657,9 @@ body::before{
 const $ = id => document.getElementById(id);
 let dataflow = 'os';
 let running = false;
+let lastMeta = null;
+let history = [];
+try { history = JSON.parse(localStorage.getItem('talos-history') || '[]'); } catch(e){}
 
 const binds = [
   ['rows','vRows', v => v],
@@ -646,12 +730,85 @@ function config(){
   };
 }
 
+function applyConfig(c){
+  if (!c) return;
+  if (c.rows) $('rows').value = c.rows;
+  if (c.cols) $('cols').value = c.cols;
+  if (c.M) $('M').value = c.M;
+  if (c.K) $('K').value = c.K;
+  if (c.N) $('N').value = c.N;
+  if (c.fmt) $('fmt').value = c.fmt;
+  if (c.node) $('node').value = c.node;
+  if (c.bw != null) $('bw').value = c.bw;
+  if (c.sram) $('sram').value = Math.round(c.sram / 1024);
+  if (c.clock) $('clock').value = c.clock;
+  if (c.zeroSkip != null) $('zeroSkip').checked = !!c.zeroSkip;
+  if (c.sparsity) $('sparsity').value = c.sparsity === null ? 'none' : c.sparsity;
+  if (c.dataflow){
+    dataflow = c.dataflow;
+    document.querySelectorAll('.df-card').forEach(card =>
+      card.classList.toggle('on', card.dataset.df === dataflow));
+  }
+  binds.forEach(([id, vid]) => { $(vid).textContent = $(id).value; });
+}
+
+function pushHistory(m){
+  const row = {
+    t: Date.now(),
+    df: (m.config && m.config.dataflow) || m.dataflow || '?',
+    shape: m.shape || [],
+    cycles: m.totalCycles,
+    util: m.utilization,
+    topsW: m.topsPerW,
+  };
+  history.unshift(row);
+  history = history.slice(0, 12);
+  try { localStorage.setItem('talos-history', JSON.stringify(history)); } catch(e){}
+  renderHistory();
+}
+
+function renderHistory(){
+  const el = $('history');
+  if (!history.length){ el.innerHTML = '<span style="color:var(--dim)">No runs yet</span>'; return; }
+  el.innerHTML = history.map(h =>
+    `<div style="padding:3px 0;border-bottom:1px solid var(--rule)">` +
+    `${(h.df||'').toUpperCase()} ${(h.shape||[]).join('×')} · ` +
+    `<b style="color:var(--ink)">${Number(h.cycles).toLocaleString()}</b> cyc · ` +
+    `${Number(h.util).toFixed(1)}% · ${Number(h.topsW).toFixed(3)} TOPS/W</div>`
+  ).join('');
+}
+renderHistory();
+
+function showPlayer(html){
+  const frame = $('playerFrame');
+  frame.srcdoc = html;
+  frame.classList.add('show');
+  $('empty').classList.add('hide');
+}
+
+function setStatus(m){
+  lastMeta = m;
+  const ok = m.correct !== false;
+  const errBit = (m.relErr != null && m.relErr > 0)
+    ? ' · err ' + Number(m.relErr).toExponential(1) : '';
+  $('statusText').textContent =
+    (ok ? '✓ ' : '') +
+    (m.utilization != null ? Number(m.utilization).toFixed(1) + '% util · ' : '') +
+    (m.totalCycles != null ? Number(m.totalCycles).toLocaleString() + ' cyc' : 'done') +
+    errBit +
+    (m.config ? ' · ' + m.config.rows + '×' + m.config.cols + ' ' +
+      (m.config.dataflow || '').toUpperCase() : '');
+  pushHistory(m);
+}
+
 async function run(){
   if (running) return;
   running = true;
   const btn = $('runBtn');
   btn.disabled = true; btn.classList.add('busy');
+  $('compareBtn').disabled = true;
   $('err').classList.remove('show');
+  $('compareBox').style.display = 'none';
   $('statusText').textContent = 'simulating…';
   try {
     const res = await fetch('/api/run', {
@@ -661,21 +818,8 @@ async function run(){
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Run failed');
-    const frame = $('playerFrame');
-    frame.srcdoc = data.html;
-    frame.classList.add('show');
-    $('empty').classList.add('hide');
-    const m = data.meta || {};
-    const ok = m.correct !== false;
-    const errBit = (m.relErr != null && m.relErr > 0)
-      ? ' · err ' + Number(m.relErr).toExponential(1) : '';
-    $('statusText').textContent =
-      (ok ? '✓ ' : '') +
-      (m.utilization != null ? m.utilization.toFixed(1) + '% util · ' : '') +
-      (m.totalCycles != null ? m.totalCycles.toLocaleString() + ' cyc' : 'done') +
-      errBit +
-      (m.config ? ' · ' + m.config.rows + '×' + m.config.cols + ' ' +
-        (m.config.dataflow || '').toUpperCase() : '');
+    showPlayer(data.html);
+    setStatus(data.meta || {});
   } catch (e) {
     $('err').textContent = e.message || String(e);
     $('err').classList.add('show');
@@ -683,11 +827,88 @@ async function run(){
   } finally {
     running = false;
     btn.disabled = false; btn.classList.remove('busy');
+    $('compareBtn').disabled = false;
   }
 }
+
+async function compare(){
+  if (running) return;
+  running = true;
+  $('runBtn').disabled = true;
+  $('compareBtn').disabled = true;
+  $('err').classList.remove('show');
+  $('statusText').textContent = 'comparing OS · WS · IS…';
+  try {
+    const res = await fetch('/api/compare', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(config()),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Compare failed');
+    showPlayer(data.html);
+    setStatus(data.meta || {});
+    const box = $('compareBox');
+    box.style.display = 'block';
+    const rows = data.rows || [];
+    box.innerHTML = '<div style="color:var(--muted);margin-bottom:6px">DATAFLOW COMPARE · fastest: <b style="color:var(--accent)">' +
+      (data.fastest || '').toUpperCase() + '</b></div>' +
+      rows.map(r => {
+        const win = r.dataflow === data.fastest;
+        return `<div style="padding:4px 0;border-bottom:1px solid var(--rule);${win?'color:var(--accent)':''}">` +
+          `<b>${r.dataflow.toUpperCase()}</b>  ${Number(r.cycles.total).toLocaleString()} cyc  ` +
+          `${(100*r.efficiency.utilization).toFixed(1)}%  ` +
+          `${r.throughput.achieved_tops_per_w.toFixed(3)} TOPS/W` +
+          (win ? '  ★' : '') + `</div>`;
+      }).join('');
+  } catch (e) {
+    $('err').textContent = e.message || String(e);
+    $('err').classList.add('show');
+    $('statusText').textContent = 'error';
+  } finally {
+    running = false;
+    $('runBtn').disabled = false;
+    $('compareBtn').disabled = false;
+  }
+}
+
 $('runBtn').addEventListener('click', run);
+$('compareBtn').addEventListener('click', compare);
+
+$('btnSave').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(config(), null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'talos-config.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('btnLoad').addEventListener('click', () => $('fileLoad').click());
+$('fileLoad').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    applyConfig(JSON.parse(await f.text()));
+    $('statusText').textContent = 'config loaded';
+  } catch (err) {
+    $('err').textContent = 'bad config file';
+    $('err').classList.add('show');
+  }
+  e.target.value = '';
+});
+$('btnExport').addEventListener('click', () => {
+  if (!lastMeta){ $('statusText').textContent = 'run first'; return; }
+  const blob = new Blob([JSON.stringify(lastMeta, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'talos-run.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
 addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 'j') { e.preventDefault(); compare(); }
 });
 </script></body></html>
 """
@@ -726,7 +947,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
-        if path != "/api/run":
+        if path not in ("/api/run", "/api/compare", "/api/stats"):
             self._json(404, {"error": "not found"})
             return
         length = int(self.headers.get("Content-Length", "0") or 0)
@@ -740,6 +961,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": f"invalid JSON: {exc}"})
             return
         try:
+            if path == "/api/stats":
+                self._json(200, {"stats": run_stats_only(
+                    cfg if isinstance(cfg, dict) else {})})
+                return
+            if path == "/api/compare":
+                self._json(200, run_compare(
+                    cfg if isinstance(cfg, dict) else {}))
+                return
             payload = run_simulation(cfg if isinstance(cfg, dict) else {})
             title = (
                 f"Talos · {payload['rows']}×{payload['cols']} "
@@ -750,6 +979,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "html": html_doc,
                 "meta": payload["meta"],
                 "frames": len(payload["cycles"]),
+                "stats": payload["meta"],
             })
         except Exception as exc:
             self._json(500, {"error": str(exc)})

@@ -507,17 +507,21 @@ class HostController:
             per_cycle_active=list(st.active_per_cycle),
         )
         if self.config.record and self.frames:
-            span = self.frames[-1].cycle - self.frames[0].cycle + 1
+            # Frames track array steps only; DRAM stall cycles are not stepped
+            # on the mesh, so compare coverage to array time, not total+stall.
+            array_cycles = max(st.cycles, 1)
+            last_cyc = self.frames[-1].cycle
             stats.notes.append(
                 f"recorded {len(self.frames):,} frames "
                 f"(stride≈{self._effective_stride}, "
-                f"span cycles 0..{self.frames[-1].cycle}, "
-                f"run={total:,})"
+                f"span cycles 0..{last_cyc}, "
+                f"array={array_cycles:,}, run={total:,})"
             )
-            if span < total * 0.5 and total > 32:
+            if last_cyc + self._effective_stride < array_cycles * 0.85 and array_cycles > 32:
                 stats.notes.append(
                     "frame coverage is sparse -- raise max_frames for a denser trace"
                 )
+
 
         expected = stats.useful_macs
         issued = stats.mac_ops + stats.mac_skipped

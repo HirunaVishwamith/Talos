@@ -25,10 +25,11 @@ No FPGA toolchain, no Verilator, no dependencies beyond **numpy** and
 ## Quick start
 
 ```bash
-make install     # numpy, matplotlib, pytest
+make install     # editable install + pytest
 make studio      # Talos Studio — interactive browser UI
-make demo        # live matplotlib cockpit, 8×8 array
-make tour        # guided sequence, end to end
+make lessons     # guided micro-experiments
+make examples    # library cookbook scripts
+make tour        # full CLI guided sequence
 make test        # full suite
 make             # list every target
 ```
@@ -37,7 +38,10 @@ Or drive it from the shell:
 
 ```bash
 python3 main.py studio                               # open Talos Studio
+python3 main.py lesson list                          # what to try next
 python3 main.py run -M 64 -K 64 -N 64 --rows 16 --cols 16 --bw 16 --advise
+python3 main.py run --json out/run.json --csv out/run.csv   # research exports
+python3 main.py diff --a os --b ws -M 64 -K 64 -N 64 --bw 16
 python3 main.py compare -M 64 -K 64 -N 64 --bw 16    # three dataflows
 python3 main.py roofline --rows 16 --cols 16         # find the memory wall
 python3 main.py explore -M 64 -K 64 -N 64            # Pareto search
@@ -46,6 +50,11 @@ python3 main.py sparsity                             # zero-skip vs 2:4
 python3 main.py workload attention --seq 64 --dim 16
 python3 main.py run --viz term                       # animation over ssh
 python3 main.py run --html run.html                  # shareable Talos player
+```
+
+```bash
+pip install -e ".[dev]"    # also installs the `talos` console script
+talos studio
 ```
 
 As a library:
@@ -341,16 +350,20 @@ drain.
 counters. No display server, so it always works over ssh.
 
 **Talos Studio** (`python3 main.py studio`) — the product UI. Configure the
-array, pick a dataflow, size the GEMM, hit Run. The PE mesh animates in a
-polished player with PE hover inspect, animated metrics, efficiency waterfall,
-energy breakdown, and bottleneck insights. Pure stdlib HTTP — no extra packages.
-Changing parameters re-runs the full schedule; dense fp32 results are checked
-against NumPy before the player opens.
+array, pick a dataflow, size the GEMM, hit Run. Compare OS·WS·IS in one click,
+save/load configs, keep a run history, export JSON. The PE mesh animates in a
+polished player with hover inspect, **click-to-pin PE waveforms**, Teach mode,
+efficiency waterfall, energy breakdown, and bottleneck insights. Pure stdlib
+HTTP — no extra packages. Dense fp32 results are checked against NumPy before
+the player opens.
 
 **Standalone player** (`--html run.html`) — one self-contained file, no Python
 needed on the receiving end. Canvas mesh renderer with activity trails, scrubber,
-speed pills, keyboard shortcuts, theme toggle, and the full analysis rail.
-Small enough to email or drop on a static host.
+speed pills, keyboard shortcuts, theme toggle, PE inspector, Teach mode, and the
+full analysis rail. Small enough to email or drop on a static host.
+
+**Research exports** — `--json` / `--csv` for notebooks and spreadsheets;
+`diff` for A-vs-B when you flip one knob; `lesson` for guided micro-experiments.
 
 Also available: `plot_timeline` (profiler-style trace), `plot_pe_waveform`,
 `plot_roofline`, `plot_waterfall`, `plot_energy`, `plot_pareto`,
@@ -483,10 +496,13 @@ mini_tpu/
   plots.py       roofline, waterfall, space-time, waveform, energy, Pareto
   webexport.py   Talos player (standalone interactive HTML)
   studio.py      Talos Studio local web UI
+  export.py      JSON/CSV stats + run diffs
   workloads.py   GEMM, MLP, attention head, im2col conv
   cli.py         command line front end
-tests/           numerics, MAC accounting, parameter sweeps, viz consistency
+examples/        library cookbook scripts
+tests/           numerics, MAC accounting, parameter sweeps, viz, exports
 tools/           build_docs.py regenerates every figure
+.github/         CI (pytest on Python 3.10 & 3.12)
 ```
 
 ---

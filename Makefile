@@ -13,6 +13,8 @@ PYTEST  ?= $(PYTHON) -m pytest
 MAIN    ?= $(PYTHON) main.py
 DOCS    ?= docs
 OUT     ?= out
+# Headless-safe figure backend for gif/docs/plots (override if you have a display).
+export MPLBACKEND ?= Agg
 
 # Defaults for the ad-hoc targets; override on the command line, e.g.
 #   make run ROWS=16 COLS=16 M=128 K=128 N=128 FMT=int8 BW=16
@@ -35,7 +37,8 @@ MEM   := --bw $(BW) --sram $(SRAM)
 .DEFAULT_GOAL := help
 .PHONY: help install test test-fast test-core test-analysis check \
         demo term run advise compare roofline explore silicon sparsity \
-        workloads gif html studio docs tour bench clean distclean
+        workloads gif html studio docs plots tour bench lessons examples \
+        clean distclean
 
 # ---------------------------------------------------------------- meta
 
@@ -49,9 +52,11 @@ help:
 	@echo "  UI"
 	@echo "    make studio         open Talos Studio in the browser"
 	@echo "    make html           standalone interactive player page"
-	@echo "    make demo           live matplotlib cockpit"
-	@echo "    make term           terminal animation (works over ssh)"
+	@echo "    make demo           live matplotlib cockpit (needs a display)"
+	@echo "    make term           terminal animation (ssh-safe; LOOP=1 to loop)"
 	@echo "    make gif            render $(OUT)/talos.gif"
+	@echo "    make plots          waveforms + analysis figures -> $(OUT)/plots/"
+	@echo "    make docs           regenerate every README figure in $(DOCS)/"
 	@echo ""
 	@echo "  verify"
 	@echo "    make test           full suite"
@@ -69,14 +74,15 @@ help:
 	@echo "    make workloads      GEMM, MLP, attention head, conv2d"
 	@echo "    make bench          scaling sweep across array sizes"
 	@echo ""
-	@echo "    make docs           regenerate every figure in $(DOCS)/"
 	@echo "    make tour           run the guided sequence end to end"
+	@echo "    make lessons        list + run guided micro-experiments"
+	@echo "    make examples       run library cookbook scripts"
 	@echo "    make clean          remove generated artifacts"
 	@echo ""
 
 install:
-	$(PIP) install --quiet numpy matplotlib pytest
-	@echo "ready -- try 'make studio' or 'make tour'"
+	$(PIP) install --quiet -e ".[dev]"
+	@echo "ready -- try 'make studio', 'make lessons', or 'make tour'"
 
 # ---------------------------------------------------------------- verify
 
@@ -147,17 +153,19 @@ print('  %-9s %10s %8.1f %9.2f %10.4f %10.3f' % ('$${s}x$${s}', format(st.total_
 # ---------------------------------------------------------------- visuals
 
 demo:
-	$(MAIN) demo $(ARRAY) --viz mpl --loop
+	$(MAIN) demo $(ARRAY) $(PROB) $(MEM) --viz mpl --loop $(ARGS)
 
+# Terminal animation.  Default is one pass so CI/scripts finish; LOOP=1 loops.
 term:
-	$(MAIN) demo $(ARRAY) --viz term --loop --fps 10
+	$(MAIN) demo $(ARRAY) $(PROB) $(MEM) --viz term --fps 10 \
+		$(if $(filter 1,$(LOOP)),--loop,) $(ARGS)
 
 $(OUT):
 	@mkdir -p $(OUT)
 
 gif: $(OUT)
 	$(MAIN) run --rows 8 --cols 8 -M 8 -K 8 -N 8 --bw 8 --sram 4096 \
-		--viz mpl --save $(OUT)/talos.gif --fps 8
+		--viz mpl --save $(OUT)/talos.gif --fps 8 --max-frames 6000
 	@echo "wrote $(OUT)/talos.gif"
 
 html: $(OUT)
@@ -167,9 +175,17 @@ html: $(OUT)
 studio:
 	$(MAIN) studio --port 8765 $(ARGS)
 
+# PE waveform + waterfall, energy, spacetime, timeline for the current knobs.
+plots: $(OUT)
+	@mkdir -p $(OUT)/plots
+	$(MAIN) run $(ARRAY) $(PROB) $(MEM) --plots $(OUT)/plots $(ARGS)
+	@echo "open $(OUT)/plots/  (waveform.png, waterfall.png, spacetime.png, ...)"
+
 docs:
 	@mkdir -p $(DOCS)
 	$(PYTHON) tools/build_docs.py $(DOCS)
+	@test -f $(DOCS)/waveform.png && test -f $(DOCS)/spacetime.png && \
+		echo "docs ok: waveform, spacetime, cockpit, energy, ..."
 
 # ---------------------------------------------------------------- tour
 
@@ -188,6 +204,18 @@ tour:
 	@$(MAIN) silicon --rows 256 --cols 256 --fmt int8 --node 28nm --clock 700 \
 		-M 128 -K 128 -N 128
 	@echo ""; echo "############ done -- 'make docs' for the figures"
+
+lessons:
+	@$(MAIN) lesson list
+	@echo ""; echo "############ lesson: dataflow"
+	@$(MAIN) lesson dataflow
+	@echo ""; echo "############ lesson: precision"
+	@$(MAIN) lesson precision
+
+examples: $(OUT)
+	$(PYTHON) examples/quickstart.py
+	$(PYTHON) examples/compare_dataflows.py
+	$(PYTHON) examples/sweep_bandwidth.py
 
 # ---------------------------------------------------------------- clean
 

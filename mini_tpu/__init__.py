@@ -37,6 +37,7 @@ Module map:
 ``plots``      static analysis figures (roofline, waterfall, space-time)
 ``webexport``  standalone Talos player (self-contained HTML)
 ``studio``     interactive local web UI
+``export``     JSON/CSV stats export and run diffs
 ``workloads``  GEMM, MLP, attention head, im2col conv
 """
 
@@ -53,8 +54,10 @@ from .silicon import CHIPS, Chip, DesignPoint, get_chip
 from .sparsity import SparsityConfig
 from .workloads import WORKLOADS, run_workload
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 __product__ = "Talos"
+
+from .export import stats_to_dict, export_json, export_csv, diff_stats, diff_report  # noqa: E402
 
 __all__ = [
     "Dataflow", "Frame", "SystolicArray",
@@ -69,5 +72,6 @@ __all__ = [
     "CHIPS", "Chip", "DesignPoint", "get_chip",
     "SparsityConfig",
     "Insight", "diagnose", "advise_report",
-    "__version__",
+    "stats_to_dict", "export_json", "export_csv", "diff_stats", "diff_report",
+    "__version__", "__product__",
 ]
